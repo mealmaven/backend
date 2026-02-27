@@ -1,0 +1,321 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  label       String
+  description String?
+  isSystem    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users           User[]
+  rolePermissions RolePermission[]
+}
+
+model Permission {
+  id    String @id @default(uuid())
+  key   String @unique
+  label String
+  group String
+
+  rolePermissions RolePermission[]
+}
+
+model RolePermission {
+  id           String @id @default(uuid())
+  roleId       String
+  permissionId String
+  granted      Boolean @default(false)
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+}
+
+model User {
+  id           String    @id @default(uuid())
+  firstName    String
+  lastName     String
+  email        String    @unique
+  passwordHash String
+  phone        String?
+  avatarUrl    String?
+  roleId       String
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  role          Role           @relation(fields: [roleId], references: [id])
+  refreshTokens RefreshToken[]
+  clientUser    ClientUser?
+  auditLogs     AuditLog[]
+
+  teamMemberships   TeamMember[]
+  assignedTasks     Task[]        @relation("AssignedUser")
+  createdTasks      Task[]        @relation("CreatedTasks")
+  taskHistoryMade   TaskHistory[] @relation("HistoryChanger")
+  taskHistoryFrom   TaskHistory[] @relation("HistoryFromUser")
+  taskHistoryTo     TaskHistory[] @relation("HistoryToUser")
+  taskComments      TaskComment[]
+  taskTimeLogs      TaskTimeLog[]
+  timesheets        Timesheet[]   @relation("UserTimesheets")
+  reviewTimesheets  Timesheet[]   @relation("ReviewerTimesheets")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Client {
+  id             String   @id @default(uuid())
+  businessName   String
+  logoUrl        String?
+  primaryContact String?
+  email          String?
+  phone          String?
+  address        String?
+  city           String?
+  country        String?
+  industry       String?
+  description    String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  clientUsers      ClientUser[]
+  clientServices   ClientService[]
+  tasks            Task[]
+  timesheetEntries TimesheetEntry[] @relation("ClientTimesheetEntries")
+}
+
+model ClientUser {
+  id       String @id @default(uuid())
+  userId   String @unique
+  clientId String
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+}
+
+model Service {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  iconName    String?
+  color       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  clientServices ClientService[]
+}
+
+model ClientService {
+  id        String    @id @default(uuid())
+  clientId  String
+  serviceId String
+  status    String    @default("ACTIVE")
+  startDate DateTime?
+  endDate   DateTime?
+  notes     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  client  Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, serviceId])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TaskStatus {
+  BACKLOG
+  QUEUED
+  ASSIGNED
+  WORKING
+  PENDING_APPROVAL
+  APPROVED
+  CLOSED
+}
+
+enum TimesheetStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  LOCKED
+}
+
+model Team {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  color       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members       TeamMember[]
+  tasks         Task[]        @relation("AssignedTeam")
+  historyFrom   TaskHistory[] @relation("FromTeam")
+  historyTo     TaskHistory[] @relation("ToTeam")
+}
+
+model TeamMember {
+  id     String  @id @default(uuid())
+  teamId String
+  userId String
+  isLead Boolean @default(false)
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+}
+
+model Task {
+  id             String       @id @default(uuid())
+  taskNumber     Int          @default(autoincrement())
+  title          String
+  description    String?
+  priority       TaskPriority @default(MEDIUM)
+  status         TaskStatus   @default(BACKLOG)
+  dueDate        DateTime?
+  clientId       String
+  assignedTeamId String?
+  assignedUserId String?
+  createdById    String
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  client       Client  @relation(fields: [clientId], references: [id])
+  assignedTeam Team?   @relation("AssignedTeam", fields: [assignedTeamId], references: [id])
+  assignedUser User?   @relation("AssignedUser",  fields: [assignedUserId], references: [id])
+  createdBy    User    @relation("CreatedTasks",   fields: [createdById],   references: [id])
+
+  history          TaskHistory[]
+  comments         TaskComment[]
+  timeLogs         TaskTimeLog[]
+  timesheetEntries TimesheetEntry[] @relation("TaskTimesheetEntries")
+}
+
+model TaskHistory {
+  id          String      @id @default(uuid())
+  taskId      String
+  changedById String
+  fromStatus  TaskStatus?
+  toStatus    TaskStatus?
+  fromTeamId  String?
+  toTeamId    String?
+  fromUserId  String?
+  toUserId    String?
+  note        String?
+  createdAt   DateTime    @default(now())
+
+  task      Task  @relation(fields: [taskId],      references: [id], onDelete: Cascade)
+  changedBy User  @relation("HistoryChanger",       fields: [changedById], references: [id])
+  fromTeam  Team? @relation("FromTeam",             fields: [fromTeamId],  references: [id])
+  toTeam    Team? @relation("ToTeam",               fields: [toTeamId],    references: [id])
+  fromUser  User? @relation("HistoryFromUser",       fields: [fromUserId],  references: [id])
+  toUser    User? @relation("HistoryToUser",         fields: [toUserId],    references: [id])
+}
+
+model TaskComment {
+  id         String   @id @default(uuid())
+  taskId     String
+  userId     String
+  content    String
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+}
+
+model TaskTimeLog {
+  id          String    @id @default(uuid())
+  taskId      String
+  userId      String
+  startedAt   DateTime
+  endedAt     DateTime?
+  durationMin Int?
+  createdAt   DateTime  @default(now())
+
+  task           Task            @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timesheetEntry TimesheetEntry?
+}
+
+model Timesheet {
+  id          String          @id @default(uuid())
+  userId      String
+  weekStart   DateTime
+  weekEnd     DateTime
+  status      TimesheetStatus @default(DRAFT)
+  reviewerId  String?
+  reviewNote  String?
+  submittedAt DateTime?
+  reviewedAt  DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  user     User             @relation("UserTimesheets",     fields: [userId],     references: [id])
+  reviewer User?            @relation("ReviewerTimesheets", fields: [reviewerId], references: [id])
+  entries  TimesheetEntry[]
+
+  @@unique([userId, weekStart])
+}
+
+model TimesheetEntry {
+  id            String   @id @default(uuid())
+  timesheetId   String
+  taskTimeLogId String?  @unique
+  clientId      String?
+  taskId        String?
+  description   String
+  durationMin   Int
+  entryDate     DateTime
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  timesheet   Timesheet    @relation(fields: [timesheetId],   references: [id], onDelete: Cascade)
+  taskTimeLog TaskTimeLog? @relation(fields: [taskTimeLogId], references: [id])
+  client      Client?      @relation("ClientTimesheetEntries", fields: [clientId], references: [id])
+  task        Task?        @relation("TaskTimesheetEntries",   fields: [taskId],   references: [id])
+}
