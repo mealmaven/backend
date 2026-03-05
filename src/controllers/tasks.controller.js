@@ -348,6 +348,20 @@ async function transferTask(req, res) {
   const task = await prisma.task.findUnique({ where: { id: req.params.id } });
   if (!task || !task.isActive) return error(res, 'Task not found', 404);
 
+  const roleName = req.user.role?.name || req.user.roleName;
+
+  // Employees can only transfer tasks from their own team or assigned to them
+  if (roleName === 'employee') {
+    const isMember = task.assignedTeamId
+      ? await prisma.teamMember.findFirst({
+          where: { userId: req.user.id, teamId: task.assignedTeamId },
+        })
+      : null;
+    if (!isMember && task.assignedUserId !== req.user.id) {
+      return error(res, 'You can only transfer tasks from your team', 403);
+    }
+  }
+
   if (task.assignedTeamId === assignedTeamId) {
     return error(res, 'Task is already assigned to this team', 400);
   }

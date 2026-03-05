@@ -27,7 +27,7 @@ router.put('/:id',                  requirePermission('manage_tasks'), updateTas
 router.delete('/:id',               requirePermission('manage_tasks'), deleteTask);
 router.patch('/:id/status',         requirePermission('view_tasks'),   changeTaskStatus);
 router.patch('/:id/assign',         requirePermission('assign_tasks'), assignTask);
-router.patch('/:id/transfer',       requirePermission('assign_tasks'), transferTask);
+router.patch('/:id/transfer',       requirePermission('view_tasks'),   transferTask);
 router.get('/:id/history',          requirePermission('view_tasks'),   getTaskHistory);
 router.get('/:id/comments',         requirePermission('view_tasks'),   listComments);
 router.post('/:id/comments',        requirePermission('view_tasks'),   createComment);
